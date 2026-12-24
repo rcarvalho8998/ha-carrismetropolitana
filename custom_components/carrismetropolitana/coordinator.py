@@ -11,6 +11,7 @@ from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, Upda
 from homeassistant.util import dt as dt_util
 
 from .api import CarrisMetropolitanaAPI
+from .timeutil import to_minutes as _to_minutes
 from .const import (
     DOMAIN,
     POLL_INTERVAL_SECONDS,
@@ -46,7 +47,21 @@ class CarrisCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self.municipality_ids = municipality_ids or []
         self.line_ids = line_ids or []
         self.stop_ids = stop_ids or []
-        self.monitor_times = self._parse_monitor_times(monitor_time)
+        is_windows = isinstance(monitor_time, list) and all(
+            isinstance(item, dict) for item in monitor_time
+        )
+        self.monitor_windows = (
+            self._parse_monitor_windows(monitor_time) if is_windows else []
+        )
+        self.monitor_times = (
+            [] if is_windows else self._parse_monitor_times(monitor_time)
+        )
+        if is_windows and monitor_time and not self.monitor_windows:
+            _LOGGER.warning(
+                "All configured monitor windows were invalid (%s); "
+                "falling back to all-day polling",
+                monitor_time,
+            )
 
     @staticmethod
     def _parse_monitor_times(value: time | str | list | None) -> list[time]:
@@ -80,8 +95,35 @@ class CarrisCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 _LOGGER.warning("Invalid monitor_time value: %s", item)
         return result
 
+    @staticmethod
+    def _parse_monitor_windows(value: Any) -> list[tuple[int, int]]:
+        """Parse a list of {'start': ..., 'end': ...} dicts into (start, end) minute pairs.
+
+        Windows may cross midnight (start > end). Windows with start == end are
+        invalid and skipped. Non-list input (legacy formats) returns an empty list.
+        """
+        if not (isinstance(value, list) and all(isinstance(item, dict) for item in value)):
+            return []
+        windows: list[tuple[int, int]] = []
+        for item in value:
+            start = _to_minutes(item.get("start"))
+            end = _to_minutes(item.get("end"))
+            if start is None or end is None or start == end:
+                _LOGGER.warning("Invalid monitor window: %s", item)
+                continue
+            windows.append((start, end))
+        return windows
+
     def _in_monitoring_window(self, now_minutes: int) -> bool:
         """Check if now (minutes since midnight) is inside any polling window."""
+        if self.monitor_windows:
+            for start, end in self.monitor_windows:
+                if start <= end:
+                    if start <= now_minutes <= end:
+                        return True
+                elif now_minutes >= start or now_minutes <= end:
+                    return True
+            return False
         if not self.monitor_times:
             return True
         for monitor_time in self.monitor_times:
@@ -95,13 +137,6 @@ class CarrisCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 return True
         return False
 
-        _LOGGER.debug(
-            "Coordinator initialized - Municipalities: %s, Lines: %s, Stops: %s",
-            len(self.municipality_ids),
-            len(self.line_ids),
-            len(self.stop_ids),
-        )
-
     async def _async_update_data(self) -> dict[str, Any]:
         """Fetch data from the API in parallel."""
         now = dt_util.now()
@@ -109,8 +144,8 @@ class CarrisCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
         if not self._in_monitoring_window(now_minutes):
             _LOGGER.debug(
-                "Outside monitoring windows (targets %s) - skipping API calls",
-                self.monitor_times,
+                "Outside monitoring windows (%s) - skipping API calls",
+                self.monitor_windows or self.monitor_times,
             )
             return self.data or {}
 

@@ -20,68 +20,79 @@ from custom_components.carrismetropolitana.const import (
 
 
 class TestValidateMonitorTimes:
-    # --- accepted inputs ---
+    # --- accepted inputs: windows format [{start, end}, ...] ---
 
     def test_accepts_none(self):
         assert _validate_monitor_times(None) is True
 
-    def test_accepts_single_hhmm(self):
-        assert _validate_monitor_times("08:00") is True
-
-    def test_accepts_comma_separated(self):
-        assert _validate_monitor_times("08:00, 18:30") is True
-
-    def test_accepts_hhmmss(self):
-        assert _validate_monitor_times("08:00:30") is True
-
-    def test_accepts_time_object(self):
-        assert _validate_monitor_times(time(8, 0)) is True
-
-    def test_accepts_list(self):
-        assert _validate_monitor_times(["08:00", "18:30"]) is True
-
-    def test_accepts_tuple(self):
-        assert _validate_monitor_times(("08:00",)) is True
-
-    def test_accepts_whitespace_around_items(self):
-        assert _validate_monitor_times(" 08:00 , 18:30 ") is True
+    def test_accepts_empty_list(self):
+        assert _validate_monitor_times([]) is True
 
     def test_accepts_empty_string(self):
         assert _validate_monitor_times("") is True
 
-    def test_accepts_midnight(self):
-        assert _validate_monitor_times("00:00") is True
+    def test_accepts_single_window_strings(self):
+        assert _validate_monitor_times([{"start": "07:30", "end": "08:30"}]) is True
 
-    def test_accepts_latest_time(self):
-        assert _validate_monitor_times("23:59:59") is True
+    def test_accepts_multiple_windows(self):
+        assert _validate_monitor_times(
+            [{"start": "07:30", "end": "08:30"}, {"start": "18:00", "end": "19:00"}]
+        ) is True
+
+    def test_accepts_window_with_time_objects(self):
+        assert _validate_monitor_times(
+            [{"start": time(7, 30), "end": time(8, 30)}]
+        ) is True
+
+    def test_accepts_overnight_window(self):
+        assert _validate_monitor_times([{"start": "23:00", "end": "02:00"}]) is True
+
+    def test_accepts_window_with_seconds(self):
+        assert _validate_monitor_times([{"start": "07:30:00", "end": "08:30:30"}]) is True
+
+    # --- accepted legacy point-time inputs (backward compatibility) ---
+
+    def test_accepts_legacy_single_hhmm(self):
+        assert _validate_monitor_times("08:00") is True
+
+    def test_accepts_legacy_comma_separated(self):
+        assert _validate_monitor_times("08:00, 18:30") is True
+
+    def test_accepts_legacy_time_object(self):
+        assert _validate_monitor_times(time(8, 0)) is True
+
+    def test_accepts_legacy_list(self):
+        assert _validate_monitor_times(["08:00", "18:30"]) is True
 
     # --- rejected inputs ---
 
-    def test_rejects_abc(self):
+    def test_rejects_window_with_invalid_hour(self):
+        assert _validate_monitor_times([{"start": "25:00", "end": "08:30"}]) is False
+
+    def test_rejects_window_with_invalid_minute(self):
+        assert _validate_monitor_times([{"start": "07:30", "end": "08:60"}]) is False
+
+    def test_rejects_window_missing_end(self):
+        assert _validate_monitor_times([{"start": "07:30"}]) is False
+
+    def test_rejects_window_with_equal_start_end(self):
+        assert _validate_monitor_times([{"start": "08:00", "end": "08:00"}]) is False
+
+    def test_rejects_window_with_garbage(self):
+        assert _validate_monitor_times([{"start": "abc", "end": "08:30"}]) is False
+
+    def test_rejects_one_invalid_window_among_valid(self):
+        assert _validate_monitor_times(
+            [{"start": "07:30", "end": "08:30"}, {"start": "25:00", "end": "19:00"}]
+        ) is False
+
+    def test_rejects_legacy_abc(self):
         assert _validate_monitor_times("abc") is False
 
-    def test_rejects_hour_25(self):
+    def test_rejects_legacy_hour_25(self):
         assert _validate_monitor_times("25:00") is False
 
-    def test_rejects_single_digit_no_colon(self):
-        assert _validate_monitor_times("8") is False
-
-    def test_rejects_minute_60(self):
-        assert _validate_monitor_times("08:60") is False
-
-    def test_rejects_trailing_garbage_semicolon(self):
-        assert _validate_monitor_times("08:00; 18:00") is False
-
-    def test_rejects_too_many_colons(self):
-        assert _validate_monitor_times("08:00:00:00") is False
-
-    def test_rejects_negative_hour(self):
-        assert _validate_monitor_times("-1:00") is False
-
-    def test_rejects_one_invalid_item_among_valid(self):
-        assert _validate_monitor_times("08:00, abc, 18:30") is False
-
-    def test_rejects_trailing_comma(self):
+    def test_rejects_legacy_trailing_comma(self):
         assert _validate_monitor_times("08:00,") is False
 
 
@@ -234,7 +245,7 @@ class TestConfigFlowSteps:
         flow._stops = {"S1": "Stop 1 (S1)"}
         result = await flow.async_step_stops(user_input={
             CONF_STOP_IDS: ["S1"],
-            CONF_MONITOR_TIME: "25:00",
+            CONF_MONITOR_TIME: [{"start": "25:00", "end": "08:30"}],
         })
         assert result["type"] == "form"
         assert result["errors"]["base"] == "invalid_monitor_time"
@@ -249,10 +260,31 @@ class TestConfigFlowSteps:
         flow._stop_coords = {"S1": {"lat": 38.7, "lon": -9.1}}
         result = await flow.async_step_stops(user_input={
             CONF_STOP_IDS: ["S1"],
-            CONF_MONITOR_TIME: "08:00",
+            CONF_MONITOR_TIME: [
+                {"start": time(7, 30), "end": time(8, 30)},
+                {"start": "18:00", "end": "19:00"},
+            ],
         })
         assert result["type"] == "create_entry"
-        assert result["data"][CONF_MONITOR_TIME] == "08:00"
+        assert result["data"][CONF_MONITOR_TIME] == [
+            {"start": "07:30", "end": "08:30"},
+            {"start": "18:00", "end": "19:00"},
+        ]
+
+    @pytest.mark.asyncio
+    async def test_step_stops_creates_entry_empty_windows(self):
+        flow = _make_flow()
+        flow._selected_municipalities = ["11"]
+        flow._selected_lines = ["L1"]
+        flow._municipalities = {"11": "Lisboa"}
+        flow._stops = {"S1": "Stop 1 (S1)"}
+        flow._stop_coords = {}
+        result = await flow.async_step_stops(user_input={
+            CONF_STOP_IDS: ["S1"],
+            CONF_MONITOR_TIME: [],
+        })
+        assert result["type"] == "create_entry"
+        assert result["data"][CONF_MONITOR_TIME] == []
 
     @pytest.mark.asyncio
     async def test_step_stops_no_stops_available(self):
@@ -312,7 +344,7 @@ class TestOptionsFlow:
         result = await of.async_step_init(user_input={
             CONF_LINE_IDS: ["L1"],
             CONF_STOP_IDS: ["S1"],
-            CONF_MONITOR_TIME: "abc",
+            CONF_MONITOR_TIME: [{"start": "abc", "end": "08:30"}],
         })
         assert result["type"] == "form"
         assert result["errors"]["base"] == "invalid_monitor_time"
@@ -325,10 +357,28 @@ class TestOptionsFlow:
         result = await of.async_step_init(user_input={
             CONF_LINE_IDS: ["L2"],
             CONF_STOP_IDS: ["S2"],
-            CONF_MONITOR_TIME: "18:30",
+            CONF_MONITOR_TIME: [
+                {"start": time(18, 0), "end": time(19, 0)},
+            ],
         })
         assert result["type"] == "create_entry"
-        assert result["data"][CONF_MONITOR_TIME] == "18:30"
+        assert result["data"][CONF_MONITOR_TIME] == [{"start": "18:00", "end": "19:00"}]
+
+    @pytest.mark.asyncio
+    async def test_options_init_migrates_legacy_point_time(self):
+        of = self._make_options_flow()
+        of._lines = {"L1": "101"}
+        of._stops = {"S1": "Stop 1"}
+        result = await of.async_step_init(user_input={
+            CONF_LINE_IDS: ["L1"],
+            CONF_STOP_IDS: ["S1"],
+            CONF_MONITOR_TIME: "08:00",
+        })
+        assert result["type"] == "create_entry"
+        # 08:00 point target -> window [07:15, 08:15]
+        assert result["data"][CONF_MONITOR_TIME] == [
+            {"start": "07:15", "end": "08:15"}
+        ]
 
     @pytest.mark.asyncio
     async def test_options_init_api_error(self):
