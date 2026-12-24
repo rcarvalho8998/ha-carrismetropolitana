@@ -11,6 +11,7 @@ from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, Upda
 from homeassistant.util import dt as dt_util
 
 from .api import CarrisMetropolitanaAPI
+from .timeutil import to_minutes as _to_minutes
 from .const import (
     DOMAIN,
     POLL_INTERVAL_SECONDS,
@@ -21,25 +22,6 @@ from .const import (
 _LOGGER = logging.getLogger(__name__)
 
 UPDATE_INTERVAL = timedelta(seconds=POLL_INTERVAL_SECONDS)
-
-
-def _to_minutes(value: Any) -> int | None:
-    """Convert a time object or HH:MM[:SS] string to minutes since midnight."""
-    if isinstance(value, time):
-        return value.hour * 60 + value.minute
-    if value is None:
-        return None
-    parts = str(value).strip().split(":")
-    if len(parts) not in (2, 3):
-        return None
-    try:
-        h, m = int(parts[0]), int(parts[1])
-        s = int(parts[2]) if len(parts) == 3 else 0
-    except ValueError:
-        return None
-    if not (0 <= h <= 23 and 0 <= m <= 59 and 0 <= s <= 59):
-        return None
-    return h * 60 + m
 
 
 class CarrisCoordinator(DataUpdateCoordinator[dict[str, Any]]):
@@ -74,6 +56,12 @@ class CarrisCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self.monitor_times = (
             [] if is_windows else self._parse_monitor_times(monitor_time)
         )
+        if is_windows and monitor_time and not self.monitor_windows:
+            _LOGGER.warning(
+                "All configured monitor windows were invalid (%s); "
+                "falling back to all-day polling",
+                monitor_time,
+            )
 
     @staticmethod
     def _parse_monitor_times(value: time | str | list | None) -> list[time]:

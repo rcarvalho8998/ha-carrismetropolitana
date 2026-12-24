@@ -19,6 +19,7 @@ from homeassistant.helpers.selector import (
 import homeassistant.helpers.config_validation as cv
 
 from .api import CarrisMetropolitanaAPI
+from .timeutil import parse_time as _parse_hhmm
 from .const import (
     CONF_LINE_IDS,
     CONF_MONITOR_TIME,
@@ -44,25 +45,6 @@ MONITOR_TIME_SELECTOR = ObjectSelector(
         ),
     )
 )
-
-
-def _parse_hhmm(value: Any) -> time | None:
-    """Parse a time object or HH:MM[:SS] string into a time, or None."""
-    if isinstance(value, time):
-        return value
-    if value is None:
-        return None
-    parts = str(value).strip().split(":")
-    if len(parts) not in (2, 3):
-        return None
-    try:
-        h, m = int(parts[0]), int(parts[1])
-        s = int(parts[2]) if len(parts) == 3 else 0
-    except ValueError:
-        return None
-    if not (0 <= h <= 23 and 0 <= m <= 59 and 0 <= s <= 59):
-        return None
-    return time(h, m, s)
 
 
 def _is_windows_format(value: Any) -> bool:
@@ -127,6 +109,8 @@ def _monitor_windows_default(value: Any) -> list[dict[str, time]]:
             end = _parse_hhmm(window.get(CONF_WINDOW_END))
             if start is not None and end is not None:
                 default.append({CONF_WINDOW_START: start, CONF_WINDOW_END: end})
+            else:
+                _LOGGER.warning("Dropping invalid monitor window in form default: %s", window)
         return default
     if isinstance(value, time):
         items: list[Any] = [value]
@@ -140,6 +124,7 @@ def _monitor_windows_default(value: Any) -> list[dict[str, time]]:
     for item in items:
         t = _parse_hhmm(item)
         if t is None:
+            _LOGGER.warning("Dropping invalid legacy monitor time in form default: %s", item)
             continue
         target = t.hour * 60 + t.minute
         start = (target - WINDOW_BEFORE_MINUTES) % 1440
