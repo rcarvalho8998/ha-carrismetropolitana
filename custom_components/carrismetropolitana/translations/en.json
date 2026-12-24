@@ -20,10 +20,7 @@
         "description": "Select the stops to monitor for upcoming arrivals (optional).",
         "data": {
           "stop_ids": "Stops",
-          "monitor_time": {
-            "start": "Start time",
-            "end": "End time"
-          }
+          "monitor_time": "Polling interval (optional)"
         },
         "data_description": {
           "monitor_time": "Monitoring windows. Add one entry per interval, e.g. 07:30-08:30 and 18:00-19:00. Leave empty to monitor all day. Overnight windows (e.g. 23:00-02:00) are allowed."
@@ -51,10 +48,7 @@
         "data": {
           "line_ids": "Lines",
           "stop_ids": "Stops",
-          "monitor_time": {
-            "start": "Start time",
-            "end": "End time"
-          }
+          "monitor_time": "Polling interval (optional)"
         },
         "data_description": {
           "monitor_time": "Monitoring windows. Add one entry per interval, e.g. 07:30-08:30 and 18:00-19:00. Leave empty to monitor all day. Overnight windows (e.g. 23:00-02:00) are allowed."
