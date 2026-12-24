@@ -20,7 +20,13 @@
         "description": "Select the stops to monitor for upcoming arrivals (optional).",
         "data": {
           "stop_ids": "Stops",
-          "monitor_time": "Monitor times (HH:MM, comma-separated, e.g. 08:00, 18:30)"
+          "monitor_time": {
+            "start": "Start time",
+            "end": "End time"
+          }
+        },
+        "data_description": {
+          "monitor_time": "Monitoring windows. Add one entry per interval, e.g. 07:30-08:30 and 18:00-19:00. Leave empty to monitor all day. Overnight windows (e.g. 23:00-02:00) are allowed."
         }
       }
     },
@@ -31,7 +37,7 @@
       "no_stops_found": "No stops found for the selected municipalities.",
       "timeout": "The connection to the Carris Metropolitana API timed out. Please try again later.",
       "unknown": "An unexpected error occurred. Check the logs for more information.",
-      "invalid_monitor_time": "Invalid time format. Use HH:MM, comma-separated for multiple times, e.g. 08:00, 18:30."
+      "invalid_monitor_time": "Each monitoring window needs a valid start and end time, and they must be different."
     },
     "abort": {
       "already_configured": "Carris Metropolitana is already configured."
@@ -45,7 +51,13 @@
         "data": {
           "line_ids": "Lines",
           "stop_ids": "Stops",
-          "monitor_time": "Monitor times (HH:MM, comma-separated, e.g. 08:00, 18:30)"
+          "monitor_time": {
+            "start": "Start time",
+            "end": "End time"
+          }
+        },
+        "data_description": {
+          "monitor_time": "Monitoring windows. Add one entry per interval, e.g. 07:30-08:30 and 18:00-19:00. Leave empty to monitor all day. Overnight windows (e.g. 23:00-02:00) are allowed."
         }
       }
     },
@@ -53,7 +65,7 @@
       "cannot_connect": "Could not connect to the Carris Metropolitana API. Please check your internet connection.",
       "timeout": "The connection to the Carris Metropolitana API timed out. Please try again later.",
       "unknown": "An unexpected error occurred. Check the logs for more information.",
-      "invalid_monitor_time": "Invalid time format. Use HH:MM, comma-separated for multiple times, e.g. 08:00, 18:30."
+      "invalid_monitor_time": "Each monitoring window needs a valid start and end time, and they must be different."
     },
     "abort": {
       "no_data": "Could not load data. Please try again."

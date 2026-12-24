@@ -8,9 +8,13 @@ CONF_MUNICIPALITY_IDS = "municipality_ids"
 CONF_LINE_IDS = "line_ids"
 CONF_STOP_IDS = "stop_ids"
 CONF_MONITOR_TIME = "monitor_time"
+CONF_WINDOW_START = "start"
+CONF_WINDOW_END = "end"
 
-# Smart polling: poll every POLL_INTERVAL_SECONDS, but only inside the window
-# [monitor_time - WINDOW_BEFORE_MINUTES, monitor_time + WINDOW_AFTER_MINUTES]
+# Smart polling: poll every POLL_INTERVAL_SECONDS, but only inside the configured
+# monitor_time windows ([{"start": "07:30", "end": "08:30"}, ...]).
+# Legacy point times ("08:00, 18:30") are still honoured and treated as targets
+# with a window of [target - WINDOW_BEFORE_MINUTES, target + WINDOW_AFTER_MINUTES].
 POLL_INTERVAL_SECONDS = 30
 WINDOW_BEFORE_MINUTES = 45
 WINDOW_AFTER_MINUTES = 15

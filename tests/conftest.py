@@ -84,9 +84,28 @@ class TextSelector:
         self.config = config
 
 
+class TimeSelector:
+    def __init__(self, config=None):
+        self.config = config
+
+
+class ObjectSelectorConfig:
+    def __init__(self, schema=None, multiple=False):
+        self.schema = schema
+        self.multiple = multiple
+
+
+class ObjectSelector:
+    def __init__(self, config):
+        self.config = config
+
+
 ha_selector.TextSelector = TextSelector
 ha_selector.TextSelectorConfig = TextSelectorConfig
 ha_selector.TextSelectorType = TextSelectorType
+ha_selector.TimeSelector = TimeSelector
+ha_selector.ObjectSelector = ObjectSelector
+ha_selector.ObjectSelectorConfig = ObjectSelectorConfig
 
 ha_cv = _make_module("homeassistant.helpers.config_validation")
 

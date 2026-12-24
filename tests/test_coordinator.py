@@ -90,6 +90,45 @@ class TestParseMonitorTimes:
 
 
 # ---------------------------------------------------------------------------
+# _parse_monitor_windows
+# ---------------------------------------------------------------------------
+
+class TestParseMonitorWindows:
+    def test_windows_strings(self):
+        result = CarrisCoordinator._parse_monitor_windows(
+            [{"start": "07:30", "end": "08:30"}, {"start": "18:00", "end": "19:00"}]
+        )
+        assert result == [(450, 510), (1080, 1140)]
+
+    def test_windows_time_objects(self):
+        result = CarrisCoordinator._parse_monitor_windows(
+            [{"start": time(7, 30), "end": time(8, 30)}]
+        )
+        assert result == [(450, 510)]
+
+    def test_overnight_window(self):
+        result = CarrisCoordinator._parse_monitor_windows(
+            [{"start": "23:00", "end": "02:00"}]
+        )
+        assert result == [(1380, 120)]
+
+    def test_invalid_window_skipped(self):
+        result = CarrisCoordinator._parse_monitor_windows(
+            [{"start": "25:00", "end": "08:30"}, {"start": "07:30", "end": "08:30"}]
+        )
+        assert result == [(450, 510)]
+
+    def test_equal_start_end_skipped(self):
+        assert CarrisCoordinator._parse_monitor_windows(
+            [{"start": "08:00", "end": "08:00"}]
+        ) == []
+
+    def test_non_windows_input_returns_empty(self):
+        assert CarrisCoordinator._parse_monitor_windows("08:00") == []
+        assert CarrisCoordinator._parse_monitor_windows(None) == []
+
+
+# ---------------------------------------------------------------------------
 # _in_monitoring_window
 # ---------------------------------------------------------------------------
 
@@ -126,6 +165,42 @@ class TestInMonitoringWindow:
         assert coord._in_monitoring_window(_minutes("00:10")) is True
         assert coord._in_monitoring_window(_minutes("08:00")) is True
         assert coord._in_monitoring_window(_minutes("12:00")) is False
+
+    def test_windows_format_boundaries(self):
+        coord = _make_coordinator(monitor_time=[
+            {"start": "07:30", "end": "08:30"},
+            {"start": "18:00", "end": "19:00"},
+        ])
+        assert coord._in_monitoring_window(_minutes("07:29")) is False
+        assert coord._in_monitoring_window(_minutes("07:30")) is True
+        assert coord._in_monitoring_window(_minutes("08:00")) is True
+        assert coord._in_monitoring_window(_minutes("08:30")) is True
+        assert coord._in_monitoring_window(_minutes("08:31")) is False
+        assert coord._in_monitoring_window(_minutes("12:00")) is False
+        assert coord._in_monitoring_window(_minutes("18:00")) is True
+        assert coord._in_monitoring_window(_minutes("19:00")) is True
+        assert coord._in_monitoring_window(_minutes("19:01")) is False
+
+    def test_windows_format_overnight(self):
+        coord = _make_coordinator(monitor_time=[{"start": "23:00", "end": "02:00"}])
+        assert coord._in_monitoring_window(_minutes("22:59")) is False
+        assert coord._in_monitoring_window(_minutes("23:00")) is True
+        assert coord._in_monitoring_window(_minutes("23:59")) is True
+        assert coord._in_monitoring_window(_minutes("00:00")) is True
+        assert coord._in_monitoring_window(_minutes("02:00")) is True
+        assert coord._in_monitoring_window(_minutes("02:01")) is False
+        assert coord._in_monitoring_window(_minutes("12:00")) is False
+
+    def test_empty_windows_list_always_true(self):
+        coord = _make_coordinator(monitor_time=[])
+        for mins in (0, _minutes("03:00"), _minutes("12:00"), 1439):
+            assert coord._in_monitoring_window(mins) is True
+
+    def test_windows_take_precedence_over_legacy_times(self):
+        coord = _make_coordinator(monitor_time=[{"start": "10:00", "end": "11:00"}])
+        assert coord.monitor_times == []
+        assert coord._in_monitoring_window(_minutes("10:30")) is True
+        assert coord._in_monitoring_window(_minutes("08:00")) is False
 
 
 # ---------------------------------------------------------------------------
@@ -182,6 +257,37 @@ class TestAsyncUpdateDataGate:
         assert "arrivals" in result
         assert "vehicles" in result
         assert "alerts" in result
+
+    @pytest.mark.asyncio
+    async def test_windows_outside_skips_api_calls(self):
+        coord = _make_coordinator(
+            monitor_time=[{"start": "07:30", "end": "08:30"}], stop_ids=["123"]
+        )
+        coord.data = {"cached": True}
+
+        with patch(
+            "custom_components.carrismetropolitana.coordinator.dt_util.now"
+        ) as mock_now:
+            mock_now.return_value = MagicMock(hour=12, minute=0)
+            result = await coord._async_update_data()
+
+        assert result == {"cached": True}
+        coord.api.get_arrivals_by_stop.assert_not_called()
+
+    @pytest.mark.asyncio
+    async def test_windows_inside_calls_api(self):
+        coord = _make_coordinator(
+            monitor_time=[{"start": "07:30", "end": "08:30"}], stop_ids=["123"]
+        )
+        coord.api.get_arrivals_by_stop = AsyncMock(return_value=[])
+
+        with patch(
+            "custom_components.carrismetropolitana.coordinator.dt_util.now"
+        ) as mock_now:
+            mock_now.return_value = MagicMock(hour=8, minute=0)
+            await coord._async_update_data()
+
+        coord.api.get_arrivals_by_stop.assert_called_once_with("123")
 
     @pytest.mark.asyncio
     async def test_no_monitor_times_always_fetches(self):

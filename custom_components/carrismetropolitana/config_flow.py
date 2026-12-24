@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import logging
+from datetime import time
 from typing import Any
 
 import voluptuous as vol
@@ -10,7 +11,11 @@ from homeassistant import config_entries
 from homeassistant.core import callback
 from homeassistant.data_entry_flow import FlowResult
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
-from homeassistant.helpers.selector import TextSelector, TextSelectorConfig, TextSelectorType
+from homeassistant.helpers.selector import (
+    ObjectSelector,
+    ObjectSelectorConfig,
+    TimeSelector,
+)
 import homeassistant.helpers.config_validation as cv
 
 from .api import CarrisMetropolitanaAPI
@@ -19,40 +24,140 @@ from .const import (
     CONF_MONITOR_TIME,
     CONF_MUNICIPALITY_IDS,
     CONF_STOP_IDS,
+    CONF_WINDOW_END,
+    CONF_WINDOW_START,
     DOMAIN,
+    WINDOW_AFTER_MINUTES,
+    WINDOW_BEFORE_MINUTES,
 )
 
 _LOGGER = logging.getLogger(__name__)
 
-MONITOR_TIME_SELECTOR = TextSelector(
-    TextSelectorConfig(type=TextSelectorType.TEXT)
+MONITOR_TIME_SELECTOR = ObjectSelector(
+    ObjectSelectorConfig(
+        multiple=True,
+        schema=vol.Schema(
+            {
+                vol.Required(CONF_WINDOW_START): TimeSelector(),
+                vol.Required(CONF_WINDOW_END): TimeSelector(),
+            }
+        ),
+    )
 )
 
 
+def _parse_hhmm(value: Any) -> time | None:
+    """Parse a time object or HH:MM[:SS] string into a time, or None."""
+    if isinstance(value, time):
+        return value
+    if value is None:
+        return None
+    parts = str(value).strip().split(":")
+    if len(parts) not in (2, 3):
+        return None
+    try:
+        h, m = int(parts[0]), int(parts[1])
+        s = int(parts[2]) if len(parts) == 3 else 0
+    except ValueError:
+        return None
+    if not (0 <= h <= 23 and 0 <= m <= 59 and 0 <= s <= 59):
+        return None
+    return time(h, m, s)
+
+
+def _is_windows_format(value: Any) -> bool:
+    """Check whether value uses the list-of-{start, end} windows format."""
+    return isinstance(value, list) and all(isinstance(item, dict) for item in value)
+
+
 def _validate_monitor_times(value: Any) -> bool:
-    """Check that the value is a comma-separated list of HH:MM[:SS] times."""
-    if value is None or isinstance(value, (list, tuple)):
+    """Validate monitor_time as a list of {start, end} time-picker pairs.
+
+    Legacy values (a single time or comma-separated HH:MM string of point
+    times) are accepted so existing config entries keep working.
+    """
+    if value is None or value == "" or value == []:
         return True
-    if hasattr(value, "hour"):
+    if _is_windows_format(value):
+        for window in value:
+            start = _parse_hhmm(window.get(CONF_WINDOW_START))
+            end = _parse_hhmm(window.get(CONF_WINDOW_END))
+            if start is None or end is None or start == end:
+                return False
         return True
-    str_value = str(value)
-    if not str_value.strip():
+    if isinstance(value, time):
         return True
-    for item in str_value.split(","):
-        item = item.strip()
-        if not item:
-            return False
-        parts = item.split(":")
-        if len(parts) not in (2, 3):
-            return False
-        try:
-            h, m = int(parts[0]), int(parts[1])
-            s = int(parts[2]) if len(parts) == 3 else 0
-        except ValueError:
-            return False
-        if not (0 <= h <= 23 and 0 <= m <= 59 and 0 <= s <= 59):
-            return False
-    return True
+    if isinstance(value, (list, tuple)):
+        return all(_parse_hhmm(item) is not None for item in value if str(item).strip())
+    str_value = str(value).strip()
+    if not str_value:
+        return True
+    return all(_parse_hhmm(item) is not None for item in str_value.split(","))
+
+
+def _normalize_monitor_windows(value: Any) -> list[dict[str, str]]:
+    """Normalize windows input into a JSON-serializable [{'start': 'HH:MM', 'end': 'HH:MM'}]."""
+    if not _is_windows_format(value):
+        return []
+    windows: list[dict[str, str]] = []
+    for window in value:
+        start = _parse_hhmm(window.get(CONF_WINDOW_START))
+        end = _parse_hhmm(window.get(CONF_WINDOW_END))
+        if start is None or end is None or start == end:
+            continue
+        windows.append(
+            {
+                CONF_WINDOW_START: start.strftime("%H:%M"),
+                CONF_WINDOW_END: end.strftime("%H:%M"),
+            }
+        )
+    return windows
+
+
+def _monitor_windows_default(value: Any) -> list[dict[str, time]]:
+    """Build the ObjectSelector default (time objects) from a stored monitor_time.
+
+    Legacy point times are converted into their equivalent target windows
+    ([target - WINDOW_BEFORE_MINUTES, target + WINDOW_AFTER_MINUTES]).
+    """
+    if _is_windows_format(value):
+        default: list[dict[str, time]] = []
+        for window in value:
+            start = _parse_hhmm(window.get(CONF_WINDOW_START))
+            end = _parse_hhmm(window.get(CONF_WINDOW_END))
+            if start is not None and end is not None:
+                default.append({CONF_WINDOW_START: start, CONF_WINDOW_END: end})
+        return default
+    if isinstance(value, time):
+        items: list[Any] = [value]
+    elif isinstance(value, (list, tuple)):
+        items = list(value)
+    elif value:
+        items = str(value).split(",")
+    else:
+        items = []
+    default = []
+    for item in items:
+        t = _parse_hhmm(item)
+        if t is None:
+            continue
+        target = t.hour * 60 + t.minute
+        start = (target - WINDOW_BEFORE_MINUTES) % 1440
+        end = (target + WINDOW_AFTER_MINUTES) % 1440
+        default.append(
+            {
+                CONF_WINDOW_START: time(start // 60, start % 60),
+                CONF_WINDOW_END: time(end // 60, end % 60),
+            }
+        )
+    return default
+
+
+def _normalize_monitor_time(value: Any) -> list[dict[str, str]]:
+    """Normalize any accepted monitor_time value (new or legacy) to windows."""
+    if _is_windows_format(value):
+        return _normalize_monitor_windows(value)
+    return _normalize_monitor_windows(_monitor_windows_default(value))
 
 
 class CarrisMetropolitanaConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
@@ -277,7 +382,9 @@ class CarrisMetropolitanaConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                         CONF_MUNICIPALITY_IDS: self._selected_municipalities,
                         CONF_LINE_IDS: self._selected_lines,
                         CONF_STOP_IDS: selected_stops,
-                        CONF_MONITOR_TIME: user_input.get(CONF_MONITOR_TIME),
+                        CONF_MONITOR_TIME: _normalize_monitor_time(
+                            user_input.get(CONF_MONITOR_TIME)
+                        ),
                         "stop_coords": self._stop_coords,
                     },
                 )
@@ -289,7 +396,7 @@ class CarrisMetropolitanaConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 data_schema=vol.Schema(
                     {
                         vol.Optional(CONF_STOP_IDS, default=[]): cv.multi_select({}),
-                        vol.Required(CONF_MONITOR_TIME): MONITOR_TIME_SELECTOR,
+                        vol.Optional(CONF_MONITOR_TIME, default=[]): MONITOR_TIME_SELECTOR,
                     }
                 ),
                 errors=errors,
@@ -308,7 +415,7 @@ class CarrisMetropolitanaConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                         )
                     )
                 ),
-                vol.Required(CONF_MONITOR_TIME): MONITOR_TIME_SELECTOR,
+                vol.Optional(CONF_MONITOR_TIME, default=[]): MONITOR_TIME_SELECTOR,
             }
         )
 
@@ -410,18 +517,19 @@ class OptionsFlow(config_entries.OptionsFlow):
                 len(new_stops),
             )
 
+            raw_time = user_input.get(CONF_MONITOR_TIME)
+            if raw_time is None:
+                raw_time = self.config_entry.options.get(
+                    CONF_MONITOR_TIME,
+                    self.config_entry.data.get(CONF_MONITOR_TIME),
+                )
+
             return self.async_create_entry(
                 title="",
                 data={
                     CONF_LINE_IDS: new_lines,
                     CONF_STOP_IDS: new_stops,
-                    CONF_MONITOR_TIME: user_input.get(
-                        CONF_MONITOR_TIME,
-                        self.config_entry.options.get(
-                            CONF_MONITOR_TIME,
-                            self.config_entry.data.get(CONF_MONITOR_TIME),
-                        ),
-                    ),
+                    CONF_MONITOR_TIME: _normalize_monitor_time(raw_time),
                 },
             )
 
@@ -434,8 +542,6 @@ class OptionsFlow(config_entries.OptionsFlow):
         current_time = self.config_entry.options.get(
             CONF_MONITOR_TIME, self.config_entry.data.get(CONF_MONITOR_TIME)
         )
-        if hasattr(current_time, "hour"):
-            current_time = current_time.strftime("%H:%M")
 
         schema = vol.Schema(
             {
@@ -445,7 +551,9 @@ class OptionsFlow(config_entries.OptionsFlow):
                 vol.Optional(CONF_STOP_IDS, default=current_stops): cv.multi_select(
                     dict(sorted(self._stops.items(), key=lambda x: x[1]))
                 ),
-                vol.Optional(CONF_MONITOR_TIME, default=current_time): MONITOR_TIME_SELECTOR,
+                vol.Optional(
+                    CONF_MONITOR_TIME, default=_monitor_windows_default(current_time)
+                ): MONITOR_TIME_SELECTOR,
             }
         )
 

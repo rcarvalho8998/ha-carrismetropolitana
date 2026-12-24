@@ -20,7 +20,13 @@
         "description": "Selecione as paragens para monitorizar as próximas chegadas (opcional).",
         "data": {
           "stop_ids": "Paragens",
-          "monitor_time": "Horas de referência (HH:MM, separadas por vírgula, ex.: 08:00, 18:30)"
+          "monitor_time": {
+            "start": "Hora de início",
+            "end": "Hora de fim"
+          }
+        },
+        "data_description": {
+          "monitor_time": "Janelas de monitorização. Adicione uma entrada por intervalo, ex.: 07:30-08:30 e 18:00-19:00. Deixe vazio para monitorizar o dia todo. Janelas que atravessem a meia-noite (ex.: 23:00-02:00) são permitidas."
         }
       }
     },
@@ -31,7 +37,7 @@
       "no_stops_found": "Não foram encontradas paragens para os municípios selecionados.",
       "timeout": "A ligação à API da Carris Metropolitana expirou. Tente novamente mais tarde.",
       "unknown": "Ocorreu um erro inesperado. Verifique os logs para mais informações.",
-      "invalid_monitor_time": "Formato de hora inválido. Use HH:MM, separadas por vírgula para várias horas, ex.: 08:00, 18:30."
+      "invalid_monitor_time": "Cada janela de monitorização precisa de uma hora de início e de fim válidas, e têm de ser diferentes."
     },
     "abort": {
       "already_configured": "A integração Carris Metropolitana já está configurada."
@@ -45,7 +51,13 @@
         "data": {
           "line_ids": "Linhas",
           "stop_ids": "Paragens",
-          "monitor_time": "Horas de referência (HH:MM, separadas por vírgula, ex.: 08:00, 18:30)"
+          "monitor_time": {
+            "start": "Hora de início",
+            "end": "Hora de fim"
+          }
+        },
+        "data_description": {
+          "monitor_time": "Janelas de monitorização. Adicione uma entrada por intervalo, ex.: 07:30-08:30 e 18:00-19:00. Deixe vazio para monitorizar o dia todo. Janelas que atravessem a meia-noite (ex.: 23:00-02:00) são permitidas."
         }
       }
     },
@@ -53,7 +65,7 @@
       "cannot_connect": "Não foi possível ligar à API da Carris Metropolitana. Verifique a sua ligação à internet.",
       "timeout": "A ligação à API da Carris Metropolitana expirou. Tente novamente mais tarde.",
       "unknown": "Ocorreu um erro inesperado. Verifique os logs para mais informações.",
-      "invalid_monitor_time": "Formato de hora inválido. Use HH:MM, separadas por vírgula para várias horas, ex.: 08:00, 18:30."
+      "invalid_monitor_time": "Cada janela de monitorização precisa de uma hora de início e de fim válidas, e têm de ser diferentes."
     },
     "abort": {
       "no_data": "Não foi possível carregar os dados. Tente novamente."
