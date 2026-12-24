@@ -19,7 +19,8 @@
         "title": "Carris Metropolitana — Paragens",
         "description": "Selecione as paragens para monitorizar as próximas chegadas (opcional).",
         "data": {
-          "stop_ids": "Paragens"
+          "stop_ids": "Paragens",
+          "monitor_time": "Hora de referência (centro da janela de polling)"
         }
       }
     },
@@ -42,7 +43,8 @@
         "description": "Altere as linhas e paragens monitorizadas.",
         "data": {
           "line_ids": "Linhas",
-          "stop_ids": "Paragens"
+          "stop_ids": "Paragens",
+          "monitor_time": "Hora de referência (centro da janela de polling)"
         }
       }
     },

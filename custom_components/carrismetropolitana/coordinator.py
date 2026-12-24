@@ -3,18 +3,24 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from datetime import timedelta
+from datetime import time, timedelta
 from typing import Any
 
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
+from homeassistant.util import dt as dt_util
 
 from .api import CarrisMetropolitanaAPI
-from .const import DOMAIN
+from .const import (
+    DOMAIN,
+    POLL_INTERVAL_SECONDS,
+    WINDOW_AFTER_MINUTES,
+    WINDOW_BEFORE_MINUTES,
+)
 
 _LOGGER = logging.getLogger(__name__)
 
-UPDATE_INTERVAL = timedelta(minutes=1)
+UPDATE_INTERVAL = timedelta(seconds=POLL_INTERVAL_SECONDS)
 
 
 class CarrisCoordinator(DataUpdateCoordinator[dict[str, Any]]):
@@ -27,6 +33,7 @@ class CarrisCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         municipality_ids: list[str],
         line_ids: list[str],
         stop_ids: list[str],
+        monitor_time: time | str | None = None,
     ) -> None:
         """Initialize the coordinator."""
         super().__init__(
@@ -39,6 +46,30 @@ class CarrisCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self.municipality_ids = municipality_ids or []
         self.line_ids = line_ids or []
         self.stop_ids = stop_ids or []
+        self.monitor_time = self._parse_monitor_time(monitor_time)
+
+    @staticmethod
+    def _parse_monitor_time(value: time | str | None) -> time | None:
+        """Normalize the configured time (time object or 'HH:MM[:SS]' string)."""
+        if value is None or isinstance(value, time):
+            return value
+        parts = str(value).split(":")
+        try:
+            return time(int(parts[0]), int(parts[1]), int(parts[2]) if len(parts) > 2 else 0)
+        except (ValueError, IndexError):
+            _LOGGER.warning("Invalid monitor_time value: %s", value)
+            return None
+
+    def _in_monitoring_window(self, now_minutes: int) -> bool:
+        """Check if now (minutes since midnight) is inside the polling window."""
+        if self.monitor_time is None:
+            return True
+        target = self.monitor_time.hour * 60 + self.monitor_time.minute
+        start = (target - WINDOW_BEFORE_MINUTES) % 1440
+        end = (target + WINDOW_AFTER_MINUTES) % 1440
+        if start <= end:
+            return start <= now_minutes <= end
+        return now_minutes >= start or now_minutes <= end
 
         _LOGGER.debug(
             "Coordinator initialized - Municipalities: %s, Lines: %s, Stops: %s",
@@ -49,6 +80,16 @@ class CarrisCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
     async def _async_update_data(self) -> dict[str, Any]:
         """Fetch data from the API in parallel."""
+        now = dt_util.now()
+        now_minutes = now.hour * 60 + now.minute
+
+        if not self._in_monitoring_window(now_minutes):
+            _LOGGER.debug(
+                "Outside monitoring window (target %s) - skipping API calls",
+                self.monitor_time,
+            )
+            return self.data or {}
+
         _LOGGER.info("Starting Carris data update...")
 
         try:

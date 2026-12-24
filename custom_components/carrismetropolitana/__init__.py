@@ -10,6 +10,7 @@ from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from .api import CarrisMetropolitanaAPI
 from .const import (
     CONF_LINE_IDS,
+    CONF_MONITOR_TIME,
     CONF_MUNICIPALITY_IDS,
     CONF_STOP_IDS,
     DOMAIN,
@@ -48,6 +49,10 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
                 entry.data.get(CONF_STOP_IDS, []),
             )
         )
+        monitor_time = entry.options.get(
+            CONF_MONITOR_TIME,
+            entry.data.get(CONF_MONITOR_TIME),
+        )
 
         _LOGGER.debug(
             "Configuration loaded - Municipalities: %s, Lines: %s, Stops: %s",
@@ -63,6 +68,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: ConfigEntry) -> bool:
             municipality_ids=municipality_ids,
             line_ids=line_ids,
             stop_ids=stop_ids,
+            monitor_time=monitor_time,
         )
 
         # Fetch initial data

@@ -10,10 +10,17 @@ from homeassistant import config_entries
 from homeassistant.core import callback
 from homeassistant.data_entry_flow import FlowResult
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
+from homeassistant.helpers.selector import TimeSelector
 import homeassistant.helpers.config_validation as cv
 
 from .api import CarrisMetropolitanaAPI
-from .const import CONF_LINE_IDS, CONF_MUNICIPALITY_IDS, CONF_STOP_IDS, DOMAIN
+from .const import (
+    CONF_LINE_IDS,
+    CONF_MONITOR_TIME,
+    CONF_MUNICIPALITY_IDS,
+    CONF_STOP_IDS,
+    DOMAIN,
+)
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -237,6 +244,7 @@ class CarrisMetropolitanaConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                     CONF_MUNICIPALITY_IDS: self._selected_municipalities,
                     CONF_LINE_IDS: self._selected_lines,
                     CONF_STOP_IDS: selected_stops,
+                    CONF_MONITOR_TIME: user_input.get(CONF_MONITOR_TIME),
                     "stop_coords": self._stop_coords,
                 },
             )
@@ -248,6 +256,7 @@ class CarrisMetropolitanaConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 data_schema=vol.Schema(
                     {
                         vol.Optional(CONF_STOP_IDS, default=[]): cv.multi_select({}),
+                        vol.Required(CONF_MONITOR_TIME): TimeSelector(),
                     }
                 ),
                 errors=errors,
@@ -266,6 +275,7 @@ class CarrisMetropolitanaConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                         )
                     )
                 ),
+                vol.Required(CONF_MONITOR_TIME): TimeSelector(),
             }
         )
 
@@ -367,6 +377,13 @@ class OptionsFlow(config_entries.OptionsFlow):
                 data={
                     CONF_LINE_IDS: new_lines,
                     CONF_STOP_IDS: new_stops,
+                    CONF_MONITOR_TIME: user_input.get(
+                        CONF_MONITOR_TIME,
+                        self.config_entry.options.get(
+                            CONF_MONITOR_TIME,
+                            self.config_entry.data.get(CONF_MONITOR_TIME),
+                        ),
+                    ),
                 },
             )
 
@@ -375,6 +392,9 @@ class OptionsFlow(config_entries.OptionsFlow):
         )
         current_stops = self.config_entry.options.get(
             CONF_STOP_IDS, self.config_entry.data.get(CONF_STOP_IDS, [])
+        )
+        current_time = self.config_entry.options.get(
+            CONF_MONITOR_TIME, self.config_entry.data.get(CONF_MONITOR_TIME)
         )
 
         schema = vol.Schema(
@@ -385,6 +405,7 @@ class OptionsFlow(config_entries.OptionsFlow):
                 vol.Optional(CONF_STOP_IDS, default=current_stops): cv.multi_select(
                     dict(sorted(self._stops.items(), key=lambda x: x[1]))
                 ),
+                vol.Optional(CONF_MONITOR_TIME, default=current_time): TimeSelector(),
             }
         )
 

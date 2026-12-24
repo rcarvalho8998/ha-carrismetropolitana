@@ -19,7 +19,8 @@
         "title": "Carris Metropolitana — Stops",
         "description": "Select the stops to monitor for upcoming arrivals (optional).",
         "data": {
-          "stop_ids": "Stops"
+          "stop_ids": "Stops",
+          "monitor_time": "Monitor time (polling window centre)"
         }
       }
     },
@@ -42,7 +43,8 @@
         "description": "Change the monitored lines and stops.",
         "data": {
           "line_ids": "Lines",
-          "stop_ids": "Stops"
+          "stop_ids": "Stops",
+          "monitor_time": "Monitor time (polling window centre)"
         }
       }
     },
