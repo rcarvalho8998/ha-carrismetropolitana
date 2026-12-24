@@ -1,0 +1,10 @@
+[run]
+source = custom_components/carrismetropolitana
+branch = True
+
+[report]
+include =
+    */coordinator.py
+    */config_flow.py
+fail_under = 90
+show_missing = True
