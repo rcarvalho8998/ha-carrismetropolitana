@@ -103,5 +103,11 @@
       "name": "Update data",
       "description": "Force update of Carris Metropolitana data."
     }
+  },
+  "selector": {
+    "monitor_time": {
+      "start": "Start time",
+      "end": "End time"
+    }
   }
 }
