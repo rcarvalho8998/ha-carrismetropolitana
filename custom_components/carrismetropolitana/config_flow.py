@@ -35,10 +35,13 @@ def _validate_monitor_times(value: Any) -> bool:
         return True
     if hasattr(value, "hour"):
         return True
-    for item in str(value).split(","):
+    str_value = str(value)
+    if not str_value.strip():
+        return True
+    for item in str_value.split(","):
         item = item.strip()
         if not item:
-            continue
+            return False
         parts = item.split(":")
         if len(parts) not in (2, 3):
             return False
