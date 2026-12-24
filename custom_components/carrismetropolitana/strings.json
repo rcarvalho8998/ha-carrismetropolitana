@@ -103,5 +103,11 @@
       "name": "Atualizar dados",
       "description": "Força a atualização dos dados da Carris Metropolitana."
     }
+  },
+  "selector": {
+    "monitor_time": {
+      "start": "Hora de início",
+      "end": "Hora de fim"
+    }
   }
 }

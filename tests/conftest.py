@@ -89,10 +89,24 @@ class TimeSelector:
         self.config = config
 
 
+_OBJECT_SELECTOR_CONFIG_KEYS = frozenset(
+    {"fields", "multiple", "label_field", "description_field", "translation_key"}
+)
+
+
 class ObjectSelectorConfig:
-    def __init__(self, schema=None, multiple=False):
-        self.schema = schema
-        self.multiple = multiple
+    """Mimic HA's ObjectSelector config validation (unknown keys rejected)."""
+
+    def __init__(self, **config):
+        unknown = set(config) - _OBJECT_SELECTOR_CONFIG_KEYS
+        if unknown:
+            raise ValueError(
+                f"not a valid option at {sorted(unknown)[0]!r}"
+            )
+        for key in _OBJECT_SELECTOR_CONFIG_KEYS:
+            setattr(self, key, config.get(key))
+        if getattr(self, "multiple") is None:
+            self.multiple = False
 
 
 class ObjectSelector:
