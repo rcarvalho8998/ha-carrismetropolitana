@@ -33,7 +33,7 @@ class CarrisCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         municipality_ids: list[str],
         line_ids: list[str],
         stop_ids: list[str],
-        monitor_time: time | str | None = None,
+        monitor_time: time | str | list | None = None,
     ) -> None:
         """Initialize the coordinator."""
         super().__init__(
@@ -46,30 +46,54 @@ class CarrisCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self.municipality_ids = municipality_ids or []
         self.line_ids = line_ids or []
         self.stop_ids = stop_ids or []
-        self.monitor_time = self._parse_monitor_time(monitor_time)
+        self.monitor_times = self._parse_monitor_times(monitor_time)
 
     @staticmethod
-    def _parse_monitor_time(value: time | str | None) -> time | None:
-        """Normalize the configured time (time object or 'HH:MM[:SS]' string)."""
-        if value is None or isinstance(value, time):
-            return value
-        parts = str(value).split(":")
-        try:
-            return time(int(parts[0]), int(parts[1]), int(parts[2]) if len(parts) > 2 else 0)
-        except (ValueError, IndexError):
-            _LOGGER.warning("Invalid monitor_time value: %s", value)
-            return None
+    def _parse_monitor_times(value: time | str | list | None) -> list[time]:
+        """Normalize the configured times into a list of time objects.
+
+        Accepts a single time object, a list of time objects/strings, or a
+        comma-separated string like '08:00, 12:30, 18:45'.
+        """
+        if value is None:
+            return []
+        if isinstance(value, time):
+            return [value]
+        if isinstance(value, list):
+            items = value
+        else:
+            items = str(value).split(",")
+        result: list[time] = []
+        for item in items:
+            item = item.strip() if isinstance(item, str) else item
+            if not item:
+                continue
+            if isinstance(item, time):
+                result.append(item)
+                continue
+            parts = str(item).split(":")
+            try:
+                result.append(
+                    time(int(parts[0]), int(parts[1]), int(parts[2]) if len(parts) > 2 else 0)
+                )
+            except (ValueError, IndexError):
+                _LOGGER.warning("Invalid monitor_time value: %s", item)
+        return result
 
     def _in_monitoring_window(self, now_minutes: int) -> bool:
-        """Check if now (minutes since midnight) is inside the polling window."""
-        if self.monitor_time is None:
+        """Check if now (minutes since midnight) is inside any polling window."""
+        if not self.monitor_times:
             return True
-        target = self.monitor_time.hour * 60 + self.monitor_time.minute
-        start = (target - WINDOW_BEFORE_MINUTES) % 1440
-        end = (target + WINDOW_AFTER_MINUTES) % 1440
-        if start <= end:
-            return start <= now_minutes <= end
-        return now_minutes >= start or now_minutes <= end
+        for monitor_time in self.monitor_times:
+            target = monitor_time.hour * 60 + monitor_time.minute
+            start = (target - WINDOW_BEFORE_MINUTES) % 1440
+            end = (target + WINDOW_AFTER_MINUTES) % 1440
+            if start <= end:
+                if start <= now_minutes <= end:
+                    return True
+            elif now_minutes >= start or now_minutes <= end:
+                return True
+        return False
 
         _LOGGER.debug(
             "Coordinator initialized - Municipalities: %s, Lines: %s, Stops: %s",
@@ -85,8 +109,8 @@ class CarrisCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
         if not self._in_monitoring_window(now_minutes):
             _LOGGER.debug(
-                "Outside monitoring window (target %s) - skipping API calls",
-                self.monitor_time,
+                "Outside monitoring windows (targets %s) - skipping API calls",
+                self.monitor_times,
             )
             return self.data or {}
 

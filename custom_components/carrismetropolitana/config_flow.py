@@ -10,7 +10,7 @@ from homeassistant import config_entries
 from homeassistant.core import callback
 from homeassistant.data_entry_flow import FlowResult
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
-from homeassistant.helpers.selector import TimeSelector
+from homeassistant.helpers.selector import TextSelector, TextSelectorConfig, TextSelectorType
 import homeassistant.helpers.config_validation as cv
 
 from .api import CarrisMetropolitanaAPI
@@ -23,6 +23,33 @@ from .const import (
 )
 
 _LOGGER = logging.getLogger(__name__)
+
+MONITOR_TIME_SELECTOR = TextSelector(
+    TextSelectorConfig(type=TextSelectorType.TEXT, placeholder="08:00, 18:30")
+)
+
+
+def _validate_monitor_times(value: Any) -> bool:
+    """Check that the value is a comma-separated list of HH:MM[:SS] times."""
+    if value is None or isinstance(value, (list, tuple)):
+        return True
+    if hasattr(value, "hour"):
+        return True
+    for item in str(value).split(","):
+        item = item.strip()
+        if not item:
+            continue
+        parts = item.split(":")
+        if len(parts) not in (2, 3):
+            return False
+        try:
+            h, m = int(parts[0]), int(parts[1])
+            s = int(parts[2]) if len(parts) == 3 else 0
+        except ValueError:
+            return False
+        if not (0 <= h <= 23 and 0 <= m <= 59 and 0 <= s <= 59):
+            return False
+    return True
 
 
 class CarrisMetropolitanaConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
@@ -225,29 +252,32 @@ class CarrisMetropolitanaConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 errors["base"] = "cannot_connect"
 
         if user_input is not None and not errors:
-            selected_stops = user_input.get(CONF_STOP_IDS, [])
-            _LOGGER.debug("Selected %s stops", len(selected_stops))
+            if not _validate_monitor_times(user_input.get(CONF_MONITOR_TIME)):
+                errors["base"] = "invalid_monitor_time"
+            else:
+                selected_stops = user_input.get(CONF_STOP_IDS, [])
+                _LOGGER.debug("Selected %s stops", len(selected_stops))
 
-            municipality_names = [
-                self._municipalities.get(mid, mid)
-                for mid in self._selected_municipalities
-            ]
-            title = (
-                f"Carris Metropolitana ({', '.join(municipality_names)})"
-                if municipality_names
-                else "Carris Metropolitana"
-            )
+                municipality_names = [
+                    self._municipalities.get(mid, mid)
+                    for mid in self._selected_municipalities
+                ]
+                title = (
+                    f"Carris Metropolitana ({', '.join(municipality_names)})"
+                    if municipality_names
+                    else "Carris Metropolitana"
+                )
 
-            return self.async_create_entry(
-                title=title,
-                data={
-                    CONF_MUNICIPALITY_IDS: self._selected_municipalities,
-                    CONF_LINE_IDS: self._selected_lines,
-                    CONF_STOP_IDS: selected_stops,
-                    CONF_MONITOR_TIME: user_input.get(CONF_MONITOR_TIME),
-                    "stop_coords": self._stop_coords,
-                },
-            )
+                return self.async_create_entry(
+                    title=title,
+                    data={
+                        CONF_MUNICIPALITY_IDS: self._selected_municipalities,
+                        CONF_LINE_IDS: self._selected_lines,
+                        CONF_STOP_IDS: selected_stops,
+                        CONF_MONITOR_TIME: user_input.get(CONF_MONITOR_TIME),
+                        "stop_coords": self._stop_coords,
+                    },
+                )
 
         if not self._stops:
             _LOGGER.info("No stops available. Allowing user to continue without stop selection.")
@@ -256,7 +286,7 @@ class CarrisMetropolitanaConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                 data_schema=vol.Schema(
                     {
                         vol.Optional(CONF_STOP_IDS, default=[]): cv.multi_select({}),
-                        vol.Required(CONF_MONITOR_TIME): TimeSelector(),
+                        vol.Required(CONF_MONITOR_TIME): MONITOR_TIME_SELECTOR,
                     }
                 ),
                 errors=errors,
@@ -275,7 +305,7 @@ class CarrisMetropolitanaConfigFlow(config_entries.ConfigFlow, domain=DOMAIN):
                         )
                     )
                 ),
-                vol.Required(CONF_MONITOR_TIME): TimeSelector(),
+                vol.Required(CONF_MONITOR_TIME): MONITOR_TIME_SELECTOR,
             }
         )
 
@@ -363,6 +393,11 @@ class OptionsFlow(config_entries.OptionsFlow):
                 errors["base"] = "cannot_connect"
 
         if user_input is not None and not errors:
+            if not _validate_monitor_times(user_input.get(CONF_MONITOR_TIME)):
+                errors["base"] = "invalid_monitor_time"
+                user_input = None
+
+        if user_input is not None and not errors:
             new_lines = user_input.get(CONF_LINE_IDS, [])
             new_stops = user_input.get(CONF_STOP_IDS, [])
 
@@ -396,6 +431,8 @@ class OptionsFlow(config_entries.OptionsFlow):
         current_time = self.config_entry.options.get(
             CONF_MONITOR_TIME, self.config_entry.data.get(CONF_MONITOR_TIME)
         )
+        if hasattr(current_time, "hour"):
+            current_time = current_time.strftime("%H:%M")
 
         schema = vol.Schema(
             {
@@ -405,7 +442,7 @@ class OptionsFlow(config_entries.OptionsFlow):
                 vol.Optional(CONF_STOP_IDS, default=current_stops): cv.multi_select(
                     dict(sorted(self._stops.items(), key=lambda x: x[1]))
                 ),
-                vol.Optional(CONF_MONITOR_TIME, default=current_time): TimeSelector(),
+                vol.Optional(CONF_MONITOR_TIME, default=current_time): MONITOR_TIME_SELECTOR,
             }
         )
 
