@@ -37,12 +37,11 @@ _LOGGER = logging.getLogger(__name__)
 MONITOR_TIME_SELECTOR = ObjectSelector(
     ObjectSelectorConfig(
         multiple=True,
-        schema=vol.Schema(
-            {
-                vol.Required(CONF_WINDOW_START): TimeSelector(),
-                vol.Required(CONF_WINDOW_END): TimeSelector(),
-            }
-        ),
+        translation_key="monitor_time",
+        fields={
+            CONF_WINDOW_START: {"selector": TimeSelector(), "required": True},
+            CONF_WINDOW_END: {"selector": TimeSelector(), "required": True},
+        },
     )
 )
 

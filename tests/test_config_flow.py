@@ -6,7 +6,10 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
+import homeassistant.helpers.selector as ha_selector
+
 from custom_components.carrismetropolitana.config_flow import (
+    MONITOR_TIME_SELECTOR,
     CarrisMetropolitanaConfigFlow,
     OptionsFlow,
     _validate_monitor_times,
@@ -16,6 +19,8 @@ from custom_components.carrismetropolitana.const import (
     CONF_MONITOR_TIME,
     CONF_MUNICIPALITY_IDS,
     CONF_STOP_IDS,
+    CONF_WINDOW_END,
+    CONF_WINDOW_START,
 )
 
 
@@ -396,3 +401,31 @@ class TestOptionsFlow:
 
         assert result["type"] == "form"
         assert result["errors"]["base"] == "cannot_connect"
+
+
+# ---------------------------------------------------------------------------
+# MONITOR_TIME_SELECTOR regression (HA 2025.8+ removed 'schema' in favour of 'fields')
+# ---------------------------------------------------------------------------
+
+
+class TestMonitorTimeSelector:
+    def test_selector_uses_fields_format(self):
+        config = MONITOR_TIME_SELECTOR.config
+        assert config.multiple is True
+        fields = config.fields
+        assert set(fields) == {CONF_WINDOW_START, CONF_WINDOW_END}
+        for field in fields.values():
+            assert field["required"] is True
+            assert isinstance(field["selector"], ha_selector.TimeSelector)
+
+    def test_selector_config_rejects_legacy_schema_option(self):
+        with pytest.raises(ValueError, match="not a valid option"):
+            ha_selector.ObjectSelector(
+                ha_selector.ObjectSelectorConfig(
+                    multiple=True,
+                    schema={
+                        CONF_WINDOW_START: ha_selector.TimeSelector(),
+                        CONF_WINDOW_END: ha_selector.TimeSelector(),
+                    },
+                )
+            )
