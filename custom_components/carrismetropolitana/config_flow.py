@@ -25,7 +25,7 @@ from .const import (
 _LOGGER = logging.getLogger(__name__)
 
 MONITOR_TIME_SELECTOR = TextSelector(
-    TextSelectorConfig(type=TextSelectorType.TEXT, placeholder="08:00, 18:30")
+    TextSelectorConfig(type=TextSelectorType.TEXT)
 )
 
 
