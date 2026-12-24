@@ -3,18 +3,24 @@ from __future__ import annotations
 
 import asyncio
 import logging
-from datetime import timedelta
+from datetime import time, timedelta
 from typing import Any
 
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
+from homeassistant.util import dt as dt_util
 
 from .api import CarrisMetropolitanaAPI
-from .const import DOMAIN
+from .const import (
+    DOMAIN,
+    POLL_INTERVAL_SECONDS,
+    WINDOW_AFTER_MINUTES,
+    WINDOW_BEFORE_MINUTES,
+)
 
 _LOGGER = logging.getLogger(__name__)
 
-UPDATE_INTERVAL = timedelta(minutes=1)
+UPDATE_INTERVAL = timedelta(seconds=POLL_INTERVAL_SECONDS)
 
 
 class CarrisCoordinator(DataUpdateCoordinator[dict[str, Any]]):
@@ -27,6 +33,7 @@ class CarrisCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         municipality_ids: list[str],
         line_ids: list[str],
         stop_ids: list[str],
+        monitor_time: time | str | list | None = None,
     ) -> None:
         """Initialize the coordinator."""
         super().__init__(
@@ -39,6 +46,54 @@ class CarrisCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self.municipality_ids = municipality_ids or []
         self.line_ids = line_ids or []
         self.stop_ids = stop_ids or []
+        self.monitor_times = self._parse_monitor_times(monitor_time)
+
+    @staticmethod
+    def _parse_monitor_times(value: time | str | list | None) -> list[time]:
+        """Normalize the configured times into a list of time objects.
+
+        Accepts a single time object, a list of time objects/strings, or a
+        comma-separated string like '08:00, 12:30, 18:45'.
+        """
+        if value is None:
+            return []
+        if isinstance(value, time):
+            return [value]
+        if isinstance(value, list):
+            items = value
+        else:
+            items = str(value).split(",")
+        result: list[time] = []
+        for item in items:
+            item = item.strip() if isinstance(item, str) else item
+            if not item:
+                continue
+            if isinstance(item, time):
+                result.append(item)
+                continue
+            parts = str(item).split(":")
+            try:
+                result.append(
+                    time(int(parts[0]), int(parts[1]), int(parts[2]) if len(parts) > 2 else 0)
+                )
+            except (ValueError, IndexError):
+                _LOGGER.warning("Invalid monitor_time value: %s", item)
+        return result
+
+    def _in_monitoring_window(self, now_minutes: int) -> bool:
+        """Check if now (minutes since midnight) is inside any polling window."""
+        if not self.monitor_times:
+            return True
+        for monitor_time in self.monitor_times:
+            target = monitor_time.hour * 60 + monitor_time.minute
+            start = (target - WINDOW_BEFORE_MINUTES) % 1440
+            end = (target + WINDOW_AFTER_MINUTES) % 1440
+            if start <= end:
+                if start <= now_minutes <= end:
+                    return True
+            elif now_minutes >= start or now_minutes <= end:
+                return True
+        return False
 
         _LOGGER.debug(
             "Coordinator initialized - Municipalities: %s, Lines: %s, Stops: %s",
@@ -49,6 +104,16 @@ class CarrisCoordinator(DataUpdateCoordinator[dict[str, Any]]):
 
     async def _async_update_data(self) -> dict[str, Any]:
         """Fetch data from the API in parallel."""
+        now = dt_util.now()
+        now_minutes = now.hour * 60 + now.minute
+
+        if not self._in_monitoring_window(now_minutes):
+            _LOGGER.debug(
+                "Outside monitoring windows (targets %s) - skipping API calls",
+                self.monitor_times,
+            )
+            return self.data or {}
+
         _LOGGER.info("Starting Carris data update...")
 
         try:

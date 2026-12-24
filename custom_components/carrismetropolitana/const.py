@@ -7,6 +7,13 @@ DEFAULT_NAME = "Carris Metropolitana"
 CONF_MUNICIPALITY_IDS = "municipality_ids"
 CONF_LINE_IDS = "line_ids"
 CONF_STOP_IDS = "stop_ids"
+CONF_MONITOR_TIME = "monitor_time"
+
+# Smart polling: poll every POLL_INTERVAL_SECONDS, but only inside the window
+# [monitor_time - WINDOW_BEFORE_MINUTES, monitor_time + WINDOW_AFTER_MINUTES]
+POLL_INTERVAL_SECONDS = 30
+WINDOW_BEFORE_MINUTES = 45
+WINDOW_AFTER_MINUTES = 15
 
 # Platform
 PLATFORMS = ["sensor", "binary_sensor", "device_tracker"]

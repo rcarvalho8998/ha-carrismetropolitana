@@ -19,7 +19,8 @@
         "title": "Carris Metropolitana — Stops",
         "description": "Select the stops to monitor for upcoming arrivals (optional).",
         "data": {
-          "stop_ids": "Stops"
+          "stop_ids": "Stops",
+          "monitor_time": "Monitor times (HH:MM, comma-separated, e.g. 08:00, 18:30)"
         }
       }
     },
@@ -29,7 +30,8 @@
       "no_lines_found": "No lines found for the selected municipalities.",
       "no_stops_found": "No stops found for the selected municipalities.",
       "timeout": "The connection to the Carris Metropolitana API timed out. Please try again later.",
-      "unknown": "An unexpected error occurred. Check the logs for more information."
+      "unknown": "An unexpected error occurred. Check the logs for more information.",
+      "invalid_monitor_time": "Invalid time format. Use HH:MM, comma-separated for multiple times, e.g. 08:00, 18:30."
     },
     "abort": {
       "already_configured": "Carris Metropolitana is already configured."
@@ -42,14 +44,16 @@
         "description": "Change the monitored lines and stops.",
         "data": {
           "line_ids": "Lines",
-          "stop_ids": "Stops"
+          "stop_ids": "Stops",
+          "monitor_time": "Monitor times (HH:MM, comma-separated, e.g. 08:00, 18:30)"
         }
       }
     },
     "error": {
       "cannot_connect": "Could not connect to the Carris Metropolitana API. Please check your internet connection.",
       "timeout": "The connection to the Carris Metropolitana API timed out. Please try again later.",
-      "unknown": "An unexpected error occurred. Check the logs for more information."
+      "unknown": "An unexpected error occurred. Check the logs for more information.",
+      "invalid_monitor_time": "Invalid time format. Use HH:MM, comma-separated for multiple times, e.g. 08:00, 18:30."
     },
     "abort": {
       "no_data": "Could not load data. Please try again."
