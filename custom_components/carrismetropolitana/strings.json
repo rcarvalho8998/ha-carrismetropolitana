@@ -20,10 +20,7 @@
         "description": "Selecione as paragens para monitorizar as próximas chegadas (opcional).",
         "data": {
           "stop_ids": "Paragens",
-          "monitor_time": {
-            "start": "Hora de início",
-            "end": "Hora de fim"
-          }
+          "monitor_time": "Intervalo de monitorização (opcional)"
         },
         "data_description": {
           "monitor_time": "Janelas de monitorização. Adicione uma entrada por intervalo, ex.: 07:30-08:30 e 18:00-19:00. Deixe vazio para monitorizar o dia todo. Janelas que atravessem a meia-noite (ex.: 23:00-02:00) são permitidas."
@@ -51,10 +48,7 @@
         "data": {
           "line_ids": "Linhas",
           "stop_ids": "Paragens",
-          "monitor_time": {
-            "start": "Hora de início",
-            "end": "Hora de fim"
-          }
+          "monitor_time": "Intervalo de monitorização (opcional)"
         },
         "data_description": {
           "monitor_time": "Janelas de monitorização. Adicione uma entrada por intervalo, ex.: 07:30-08:30 e 18:00-19:00. Deixe vazio para monitorizar o dia todo. Janelas que atravessem a meia-noite (ex.: 23:00-02:00) são permitidas."
